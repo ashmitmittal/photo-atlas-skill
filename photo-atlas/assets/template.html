@@ -1,0 +1,710 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Photo Atlas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Doto:wght@700;900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.css" rel="stylesheet">
+<style>
+:root{
+  --bg:#000;--ink:#f3f1ec;--dim:rgba(243,241,236,.56);--faint:rgba(243,241,236,.32);--line:rgba(243,241,236,.14);--line2:rgba(243,241,236,.26);
+  --glass:rgba(10,10,10,.62);--accent:#ff3b2f;--light:#ffc46b;--core:#fff3d6;
+  --dot:'Doto',ui-monospace,monospace;--mono:'JetBrains Mono',ui-monospace,monospace;--sans:'Inter',system-ui,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);color:var(--ink);font-family:var(--sans);overflow:hidden;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+#map{position:fixed;inset:0}
+.maplibregl-ctrl-bottom-right,.maplibregl-ctrl-bottom-left{display:none}
+.mono{font-family:var(--mono);letter-spacing:.08em;text-transform:uppercase}
+.dotf{font-family:var(--dot);font-weight:900;letter-spacing:.02em}
+
+#vignette{position:fixed;inset:0;pointer-events:none;background:radial-gradient(120% 90% at 50% 45%,transparent 55%,rgba(0,0,0,.55) 100%)}
+
+#top{position:fixed;left:0;right:0;top:0;height:64px;display:flex;align-items:center;gap:18px;padding:0 24px;z-index:20;
+  background:linear-gradient(#000c,#0000);transition:opacity .6s}
+#brand{display:flex;align-items:baseline;gap:10px}
+#brand b{font-family:var(--dot);font-weight:900;font-size:22px;letter-spacing:.06em}
+#brand span{font-family:var(--mono);font-size:11px;color:var(--dim);letter-spacing:.14em}
+#tabs{display:flex;gap:4px;margin-left:18px}
+#tabs button{font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;padding:8px 13px;border:1px solid transparent;border-radius:99px;color:var(--dim);transition:.25s}
+#tabs button:hover{color:var(--ink)}
+#tabs button.on{color:var(--ink);border-color:var(--line2)}
+#topR{margin-left:auto;display:flex;align-items:center;gap:10px}
+.chip{display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);padding:8px 12px;border:1px solid var(--line);border-radius:99px;background:#0008;backdrop-filter:blur(8px)}
+.chip i{width:7px;height:7px;border-radius:50%;background:#35d07f;box-shadow:0 0 10px #35d07f}
+.chip.sample{color:var(--light);border-color:#ffc46b44}
+.btn{font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;padding:9px 15px;border-radius:99px;border:1px solid var(--line2);background:#0009;backdrop-filter:blur(8px);transition:.2s;white-space:nowrap}
+.btn:hover{border-color:var(--ink)}
+.btn.red{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.red:hover{filter:brightness(1.1)}
+
+#left{position:fixed;left:24px;top:92px;width:300px;z-index:15;display:flex;flex-direction:column;gap:6px;transition:opacity .6s,transform .6s}
+.stat{padding:14px 16px 13px;border:1px solid var(--line);border-radius:14px;background:var(--glass);backdrop-filter:blur(10px);cursor:pointer;transition:.25s;position:relative;overflow:hidden}
+.stat:hover{border-color:var(--line2);background:rgba(20,20,20,.7)}
+.stat .k{font-family:var(--mono);font-size:10px;letter-spacing:.16em;color:var(--dim);text-transform:uppercase}
+.stat .v{font-family:var(--dot);font-weight:900;font-size:44px;line-height:1.05;margin-top:6px;letter-spacing:.01em;white-space:nowrap}
+.stat .v small{font-size:20px;margin-left:6px;color:var(--dim)}
+.stat .s{font-size:12px;color:var(--dim);margin-top:4px}
+.stat .bar{height:3px;background:var(--line);border-radius:3px;margin-top:9px;overflow:hidden}
+.stat .bar b{display:block;height:100%;width:0;background:var(--ink);transition:width .9s}
+#ticker{margin-top:6px;font-family:var(--mono);font-size:11px;letter-spacing:.08em;color:var(--dim);min-height:18px;padding-left:4px}
+#ticker b{color:var(--ink);font-weight:500}
+
+#right{position:fixed;right:24px;top:92px;bottom:118px;width:360px;z-index:15;display:flex;flex-direction:column;transition:opacity .6s,transform .6s}
+.panel{flex:1;min-height:0;border:1px solid var(--line);border-radius:16px;background:var(--glass);backdrop-filter:blur(12px);display:flex;flex-direction:column;overflow:hidden}
+.phead{padding:16px 18px 12px;border-bottom:1px solid var(--line);display:flex;align-items:baseline;justify-content:space-between}
+.phead .t{font-family:var(--mono);font-size:11px;letter-spacing:.16em;text-transform:uppercase}
+.phead .n{font-family:var(--mono);font-size:11px;color:var(--dim)}
+.pbody{overflow:auto;flex:1;scrollbar-width:thin;scrollbar-color:#333 transparent}
+.trow{display:flex;gap:13px;padding:12px 16px;border-bottom:1px solid var(--line);cursor:pointer;transition:.2s;align-items:center}
+.trow:hover{background:rgba(255,255,255,.04)}
+.trow img{width:74px;height:54px;object-fit:cover;border-radius:8px;flex:none;filter:saturate(1.05)}
+.trow .nm{font-weight:600;font-size:14px}
+.trow .mt{font-family:var(--mono);font-size:10.5px;letter-spacing:.06em;color:var(--dim);margin-top:4px;text-transform:uppercase}
+.trow .km{margin-left:auto;text-align:right;font-family:var(--dot);font-weight:900;font-size:19px;white-space:nowrap}
+.trow .km small{display:block;font-family:var(--mono);font-weight:400;font-size:9.5px;color:var(--faint);letter-spacing:.1em}
+.rrow{padding:14px 18px;border-bottom:1px solid var(--line);cursor:pointer;transition:.2s}
+.rrow:hover{background:rgba(255,255,255,.04)}
+.rrow .k{font-family:var(--mono);font-size:10px;letter-spacing:.16em;color:var(--dim);text-transform:uppercase}
+.rrow .v{font-family:var(--dot);font-weight:900;font-size:30px;margin-top:5px}
+.rrow .v small{font-size:15px;color:var(--dim);margin-left:4px}
+.rrow .s{font-size:12.5px;color:var(--dim);margin-top:3px}
+.hours{display:flex;align-items:flex-end;gap:2px;height:46px;margin-top:10px}
+.hours i{flex:1;background:var(--line2);border-radius:1px}
+.hours i.g{background:var(--light)}
+.hours-l{display:flex;justify-content:space-between;font-family:var(--mono);font-size:9px;color:var(--faint);margin-top:4px}
+.srow{display:flex;align-items:center;gap:12px;padding:10px 18px;border-bottom:1px solid var(--line);cursor:pointer;font-size:13.5px}
+.srow:hover{background:rgba(255,255,255,.04)}
+.srow .i{font-family:var(--mono);font-size:10px;color:var(--faint);width:20px}
+.srow .d{margin-left:auto;font-family:var(--mono);font-size:10px;color:var(--dim);text-align:right;letter-spacing:.05em}
+.togo{padding:14px 18px;font-size:12px;color:var(--faint);line-height:1.6}
+.togo b{color:var(--dim);font-weight:500}
+
+#trip .cover{position:relative;height:210px;overflow:hidden;flex:none}
+#trip .cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;animation:kb 14s ease-in-out infinite alternate}
+#trip .cover:after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 45%,#000d)}
+#trip .cover .cap{position:absolute;left:18px;bottom:14px;right:18px;z-index:2}
+#trip .cover .cap .mt{font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;color:#fffc;text-transform:uppercase}
+#trip .cover .cap h2{font-size:25px;font-weight:700;letter-spacing:-.01em;margin-top:5px}
+#trip .close{position:absolute;top:12px;right:12px;z-index:3;width:32px;height:32px;border-radius:50%;background:#0009;border:1px solid var(--line2);font-size:15px}
+@keyframes kb{from{transform:scale(1.04) translate(0,0)}to{transform:scale(1.16) translate(-2%,-2%)}}
+.grid4{display:grid;grid-template-columns:repeat(2,1fr);border-bottom:1px solid var(--line)}
+.grid4 div{padding:13px 18px;border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
+.grid4 div:nth-child(2n){border-right:0}
+.grid4 div:nth-last-child(-n+2){border-bottom:0}
+.grid4 .k{font-family:var(--mono);font-size:9.5px;letter-spacing:.15em;color:var(--dim);text-transform:uppercase}
+.grid4 .v{font-family:var(--dot);font-weight:900;font-size:26px;margin-top:4px;white-space:nowrap}
+.grid4 .v small{font-size:13px;color:var(--dim);margin-left:3px}
+.sub{padding:12px 18px 4px;font-family:var(--mono);font-size:10px;letter-spacing:.15em;color:var(--dim);text-transform:uppercase;display:flex;justify-content:space-between}
+#prof{display:block;width:100%;height:84px;padding:0 18px}
+.strip{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:8px 18px 16px}
+.strip button{aspect-ratio:1;border-radius:8px;overflow:hidden;position:relative}
+.strip img{width:100%;height:100%;object-fit:cover;transition:.3s}
+.strip button:hover img{transform:scale(1.07)}
+.strip span{position:absolute;left:6px;bottom:5px;right:6px;font-size:10px;font-weight:600;text-align:left;text-shadow:0 1px 6px #000;line-height:1.2}
+.tnav{display:flex;border-top:1px solid var(--line);flex:none}
+.tnav button{flex:1;padding:13px;font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
+.tnav button:hover{color:var(--ink);background:rgba(255,255,255,.04)}
+.tnav button+button{border-left:1px solid var(--line)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;padding:6px 18px 14px}
+.days{padding:4px 10px 10px}
+.day{display:grid;grid-template-columns:54px 1fr;gap:2px 10px;width:100%;text-align:left;padding:9px 8px;border-radius:10px;transition:.2s;border:1px solid transparent}
+.day:hover{background:rgba(255,255,255,.04)}
+.day.on{background:rgba(255,196,107,.08);border-color:rgba(255,196,107,.35)}
+.day .dn{grid-row:span 2;font-family:var(--dot);font-weight:900;font-size:13px;line-height:1.15;color:var(--light);letter-spacing:.04em}
+.day .dn small{display:block;font-family:var(--mono);font-weight:400;font-size:9.5px;color:var(--faint);letter-spacing:.06em;margin-top:2px}
+.day .dr{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.day .dk{font-family:var(--mono);font-size:10px;color:var(--dim);letter-spacing:.04em}
+.chips span{font-size:11px;padding:4px 9px;border:1px solid var(--line2);border-radius:99px;color:var(--dim)}
+
+#tl{position:fixed;left:24px;right:24px;bottom:22px;height:78px;z-index:15;border:1px solid var(--line);border-radius:14px;background:var(--glass);backdrop-filter:blur(10px);padding:8px 14px 0;transition:opacity .6s,transform .6s}
+#tl svg{width:100%;height:100%;display:block;overflow:visible}
+#tl .seg{cursor:pointer}
+#tl .seg rect{fill:rgba(255,196,107,.12);stroke:rgba(255,196,107,.45);stroke-width:1;transition:.2s}
+#tl .seg:hover rect,#tl .seg.on rect{fill:rgba(255,196,107,.3);stroke:var(--light)}
+#tl .seg text{font-family:var(--mono);font-size:9.5px;fill:var(--ink);letter-spacing:.05em}
+#tl .mon{font-family:var(--mono);font-size:9px;fill:var(--faint);letter-spacing:.12em}
+
+#month{position:fixed;left:50%;top:84px;transform:translateX(-50%);z-index:16;text-align:center;pointer-events:none;opacity:0;transition:opacity .5s}
+#month .m{font-family:var(--dot);font-weight:900;font-size:64px;letter-spacing:.08em;line-height:1}
+#month .y{font-family:var(--mono);font-size:11px;letter-spacing:.3em;color:var(--dim);margin-top:6px}
+
+#scan{position:fixed;inset:0;z-index:40;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;transition:opacity 1s}
+#scan .mosaic{display:grid;grid-template-columns:repeat(16,52px);gap:5px;margin-bottom:34px}
+#scan .mosaic i{width:52px;height:52px;border-radius:5px;background:#111 center/cover;opacity:0;transition:opacity .25s,transform .9s cubic-bezier(.6,0,.4,1),filter .9s}
+#scan .mosaic i.on{opacity:1}
+#scan .mosaic i.dark{background:#0d0d0d}
+#scan .num{font-family:var(--dot);font-weight:900;font-size:96px;line-height:1;letter-spacing:.04em}
+#scan .lbl{font-family:var(--mono);font-size:12px;letter-spacing:.3em;color:var(--dim);margin-top:12px;text-transform:uppercase}
+#scan .lines{margin-top:26px;font-family:var(--mono);font-size:12px;letter-spacing:.08em;color:var(--dim);text-align:center;line-height:2;min-height:72px}
+#scan .lines b{color:var(--ink);font-weight:500}
+#scan .lines em{color:#35d07f;font-style:normal}
+
+.pin{display:flex;flex-direction:column;align-items:center;cursor:pointer;animation:pinin .7s cubic-bezier(.2,.9,.3,1.2) both;transform-origin:50% 100%}
+.pin .card{background:#000;padding:3px;border-radius:9px;border:1px solid rgba(255,255,255,.55);box-shadow:0 10px 30px #000a;position:relative;transition:transform .25s}
+.pin .card img{display:block;width:96px;height:64px;object-fit:cover;border-radius:6px}
+.pin .card span{position:absolute;left:8px;right:8px;bottom:7px;font-size:10px;font-weight:600;text-shadow:0 1px 5px #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pin:hover .card{transform:scale(1.08)}
+.pin .card.hide{opacity:0;transform:scale(.6);pointer-events:none}
+.pin:hover .card.hide{opacity:1;transform:none}
+.pin .card{transition:opacity .3s,transform .3s}
+.pin .stem{width:1px;height:28px;background:linear-gradient(rgba(255,255,255,.8),rgba(255,255,255,.15))}
+.pin .dot{width:9px;height:9px;border-radius:50%;background:var(--core);box-shadow:0 0 0 4px rgba(255,196,107,.25),0 0 18px var(--light)}
+.pin.big .card img{width:200px;height:132px}
+.pin.big .stem{height:70px}
+@keyframes pinin{from{opacity:0;transform:translateY(16px) scale(.85)}to{opacity:1;transform:none}}
+.tag{font-family:var(--mono);font-size:11px;letter-spacing:.1em;padding:7px 11px;border-radius:99px;background:#000c;border:1px solid var(--line2);white-space:nowrap;text-transform:uppercase}
+.tag b{font-family:var(--dot);font-weight:900;font-size:22px;letter-spacing:.02em;margin-right:6px;text-transform:none}
+.altpin{display:flex;flex-direction:column;align-items:center}
+.altpin .tag{border-color:var(--light)}
+.altcard{display:flex;flex-direction:column;align-items:center;gap:8px}
+.altcard img{width:210px;height:132px;object-fit:cover;border-radius:10px;border:1px solid rgba(255,255,255,.6);box-shadow:0 14px 40px #000b}
+.altpin .rule{width:1px;height:150px;background:repeating-linear-gradient(var(--light) 0 5px,transparent 5px 9px)}
+.altpin .base{width:12px;height:12px;border:2px solid var(--light);border-radius:50%}
+
+#lb{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.88);backdrop-filter:blur(6px);display:none;align-items:center;justify-content:center;flex-direction:column;padding:40px}
+#lb.on{display:flex;animation:fade .35s}
+#lb img{max-width:min(1100px,92vw);max-height:72vh;border-radius:12px;box-shadow:0 30px 80px #000}
+#lb .meta{margin-top:18px;display:flex;gap:26px;flex-wrap:wrap;justify-content:center;font-family:var(--mono);font-size:11.5px;letter-spacing:.08em;color:var(--dim);text-transform:uppercase}
+#lb .meta b{color:var(--ink);font-weight:500}
+#lb h3{font-size:22px;font-weight:700;margin-top:16px}
+#lb .cr{font-size:11px;color:var(--faint);margin-top:10px}
+#lb .cr a{color:var(--faint)}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+
+#share{position:fixed;inset:0;z-index:55;background:rgba(0,0,0,.9);display:none;align-items:center;justify-content:center;gap:34px}
+#share.on{display:flex;animation:fade .35s}
+#share canvas{height:min(86vh,1000px);aspect-ratio:9/16;border-radius:16px;box-shadow:0 30px 90px #000,0 0 0 1px var(--line2)}
+#share .side{display:flex;flex-direction:column;gap:12px;max-width:260px}
+#share .side p{font-size:13px;color:var(--dim);line-height:1.55}
+#credits{position:fixed;inset:0;z-index:56;background:rgba(0,0,0,.92);display:none;overflow:auto;padding:60px 10vw}
+#credits.on{display:block}
+#credits h3{font-family:var(--mono);font-size:12px;letter-spacing:.2em;margin-bottom:16px}
+#credits li{font-size:12.5px;color:var(--dim);list-style:none;padding:5px 0;border-bottom:1px solid var(--line)}
+#credits a{color:var(--ink)}
+#foot{position:fixed;left:24px;bottom:4px;z-index:16;font-size:10px;color:var(--faint);font-family:var(--mono);letter-spacing:.05em}
+#foot a{color:var(--faint);cursor:pointer;text-decoration:underline}
+
+#big{position:fixed;right:24px;bottom:118px;width:420px;z-index:30;border-radius:16px;overflow:hidden;border:1px solid var(--line2);background:#000;opacity:0;transform:translateY(20px);transition:.6s;pointer-events:none}
+#big.on{opacity:1;transform:none}
+#big img{width:100%;height:260px;object-fit:cover;display:block;animation:kb 8s ease-out both}
+#big .c{padding:14px 18px}
+#big .c .mt{font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;color:var(--dim);text-transform:uppercase}
+#big .c h4{font-size:22px;margin-top:5px}
+
+body.intro #top,body.intro #left,body.intro #right,body.intro #tl,body.intro #foot{opacity:0;pointer-events:none}
+body.intro #left{transform:translateX(-20px)}
+body.intro #right{transform:translateX(20px)}
+body.intro #tl{transform:translateY(20px)}
+body.playing #right,body.playing #tabs{opacity:0;pointer-events:none}
+body.clean .chip.sample,body.clean #foot{display:none}
+.chip.sample{display:none}body.sample .chip.sample{display:flex}
+body.private .pin .card img,body.private .trow img,body.private #trip .cover img,body.private .strip img,body.private #lb img,body.private #big img,body.private .altcard img{filter:blur(16px) saturate(1.25);clip-path:inset(0 round 8px)}
+body.private #scan .mosaic i{filter:blur(6px) saturate(1.2)}
+body.private .pin .card,body.private .trow img,body.private .strip button,body.private #big,body.private .altcard img{overflow:hidden}
+.trow img,.altcard img{overflow:hidden}
+.blurwrap{overflow:hidden;border-radius:6px;display:block}
+#privBtn.on{border-color:var(--light);color:var(--light)}
+
+@media (max-aspect-ratio:4/5){
+  #top{height:56px;padding:0 14px}#tabs{display:none}#topR .chip:not(.sample){display:none}
+  #left{left:12px;right:12px;width:auto;top:62px;flex-direction:row;flex-wrap:wrap;gap:6px}
+  #left .stat{flex:1 1 calc(50% - 6px);padding:10px 12px}
+  #left .stat .v{font-size:30px}#left .stat .s{display:none}#ticker{display:none}
+  #right{left:12px;right:12px;width:auto;top:auto;bottom:12px;height:40vh}
+  #tl,#foot{display:none}#month{top:auto;bottom:44vh}#brand b{font-size:17px;white-space:nowrap}#brand span{display:none}
+  #big{left:12px;right:12px;width:auto;bottom:12px}
+}
+</style>
+</head>
+<body class="intro">
+<div id="map"></div>
+<div id="vignette"></div>
+
+<div id="scan">
+  <div class="mosaic" id="mosaic"></div>
+  <div class="num" id="scanNum">0</div>
+  <div class="lbl">photos scanned</div>
+  <div class="lines" id="scanLines"></div>
+</div>
+
+<header id="top">
+  <div id="brand"><b>PHOTO ATLAS</b><span id="yr">2026</span></div>
+  <nav id="tabs">
+    <button data-tab="trips" class="on">Trips</button>
+    <button data-tab="records">Records</button>
+    <button data-tab="states">States</button>
+  </nav>
+  <div id="topR">
+    <span class="chip sample">Sample data</span>
+    <span class="chip"><i></i><span id="privacy"></span></span>
+    <button class="btn" id="privBtn">◐ Hide photos</button>
+    <button class="btn" id="playBtn">▶ Play my year</button>
+    <button class="btn red" id="shareBtn">Share card</button>
+  </div>
+</header>
+
+<aside id="left">
+  <div class="stat" data-go="trips"><div class="k">Travelled</div><div class="v"><span id="sKm">0</span><small>km</small></div><div class="s" id="sKmSub"></div></div>
+  <div class="stat" data-go="states"><div class="k">States &amp; UTs</div><div class="v"><span id="sSt">0</span><small>/ 36</small></div><div class="bar"><b id="sStBar"></b></div></div>
+  <div class="stat" data-go="trips"><div class="k">Trips</div><div class="v"><span id="sTr">0</span><small id="sNights"></small></div><div class="s" id="sTrSub"></div></div>
+  <div class="stat" data-go="highest"><div class="k">Highest photo</div><div class="v"><span id="sHi">0</span><small>m</small></div><div class="s" id="sHiSub"></div></div>
+  <div id="ticker"></div>
+</aside>
+
+<div id="month"><div class="m" id="monthM">JAN</div><div class="y" id="monthY">2026</div></div>
+
+<aside id="right"><div class="panel" id="panel"></div></aside>
+
+<div id="tl"><svg id="tlsvg"></svg></div>
+<div id="big"><img id="bigImg" alt=""><div class="c"><div class="mt" id="bigMt"></div><h4 id="bigH"></h4></div></div>
+<div id="foot"><span id="credWrap">Sample photos: Wikimedia Commons · <a id="credBtn">credits</a> · </span>Made on this computer · Night Earth: NASA Black Marble · Satellite: Esri · Terrain: AWS · Boundaries: DataMeet (Survey of India)</div>
+
+<div id="lb"><img id="lbImg" alt=""><h3 id="lbH"></h3><div class="meta" id="lbMeta"></div><div class="cr" id="lbCr"></div></div>
+<div id="share"><canvas id="card" width="1080" height="1920"></canvas><div class="side"><p class="mono" style="color:var(--ink);font-size:12px">Your year, one poster</p><p>Made on this computer from your photos' location and date. Nothing is uploaded.</p><button class="btn red" id="dlBtn">Download PNG</button><button class="btn" id="shareClose">Close</button></div></div>
+<div id="credits"><h3>PHOTO CREDITS (SAMPLE PHOTOS, WIKIMEDIA COMMONS)</h3><ul id="credList"></ul><p style="margin-top:20px"><button class="btn" id="credClose">Close</button></p></div>
+
+<script src="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
+<script>/*__ATLAS__*/</script>
+<script>
+const A = window.ATLAS, G = window.ATLAS_GEO, Q = new URLSearchParams(location.search);
+const IST = 19800, MON = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+const $ = s => document.querySelector(s);
+const fmt = n => Math.round(n).toLocaleString('en-IN');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const ease = t => t < .5 ? 4*t*t*t : 1 - Math.pow(-2*t+2, 3)/2;
+const D = t => new Date((t + IST) * 1000);
+const dstr = (t, y) => { const d = D(t); return `${d.getUTCDate()} ${MON[d.getUTCMonth()].slice(0,1)}${MON[d.getUTCMonth()].slice(1).toLowerCase()}${y ? ' ' + d.getUTCFullYear() : ''}`; };
+const tstr = t => { const d = D(t); return `${String(d.getUTCHours()).padStart(2,'0')}:${String(d.getUTCMinutes()).padStart(2,'0')}`; };
+const dayISO = s => Date.parse(s + 'T00:00:00+05:30') / 1000;
+const EMPTY = {type:'FeatureCollection', features:[]};
+if (Q.has('clean')) document.body.classList.add('clean');
+
+const T0 = dayISO(A.timeline.start), T1 = dayISO(A.meta.end || A.meta.until) + 86399;
+const LABEL = A.meta.label || String(new Date(T1 * 1000).getUTCFullYear());
+window.__errors = []; addEventListener('error', e => window.__errors.push(String(e.message || e)));
+if (A.meta.sample) document.body.classList.add('sample');
+if (A.meta.private || Q.has('private')) document.body.classList.add('private');
+if (!A.heroes.some(h => h.credit)) { const cw = document.getElementById('credWrap'); if (cw) cw.remove(); }
+document.getElementById('yr').textContent = LABEL; document.getElementById('monthY').textContent = LABEL;
+const HOME = [A.meta.home.lon, A.meta.home.lat];
+const trips = A.trips.map(t => ({...t, t0: dayISO(t.start) - 86400 * 0.4, t1: dayISO(t.end) + 86399}));
+const stateNames = A.states.names;
+const firstVisit = A.states.visited;
+
+const photoFC = {type:'FeatureCollection', features: A.photos.map((p, i) => ({type:'Feature', id:i,
+  properties:{t:p[0], alt:p[3], trip:p[4], hero:p[5], st:p[6], k:p[7]}, geometry:{type:'Point', coordinates:[p[1], p[2]]}}))};
+
+function hav(a, b){ const R = 6371, r = Math.PI/180, dLa = (b[1]-a[1])*r, dLo = (b[0]-a[0])*r;
+  const h = Math.sin(dLa/2)**2 + Math.cos(a[1]*r)*Math.cos(b[1]*r)*Math.sin(dLo/2)**2; return 2*R*Math.asin(Math.sqrt(h)); }
+function arc(a, b, n = 64){ const r = Math.PI/180, toV = p => [Math.cos(p[1]*r)*Math.cos(p[0]*r), Math.cos(p[1]*r)*Math.sin(p[0]*r), Math.sin(p[1]*r)];
+  const va = toV(a), vb = toV(b), dot = Math.min(1, va[0]*vb[0]+va[1]*vb[1]+va[2]*vb[2]), w = Math.acos(dot), out = [];
+  for (let i = 0; i <= n; i++){ const f = i/n, s1 = Math.sin((1-f)*w)/Math.sin(w), s2 = Math.sin(f*w)/Math.sin(w);
+    const x = s1*va[0]+s2*vb[0], y = s1*va[1]+s2*vb[1], z = s1*va[2]+s2*vb[2];
+    out.push([Math.atan2(y, x)/r, Math.atan2(z, Math.hypot(x, y))/r]); } return out; }
+function partial(line, f){ if (f >= 1) return line; if (f <= 0) return line.slice(0, 1);
+  let tot = 0; const seg = []; for (let i = 1; i < line.length; i++){ const d = hav(line[i-1], line[i]); seg.push(d); tot += d; }
+  let want = tot * f, acc = 0; const out = [line[0]];
+  for (let i = 1; i < line.length; i++){ if (acc + seg[i-1] >= want){ const k = (want - acc)/seg[i-1];
+    out.push([line[i-1][0] + (line[i][0]-line[i-1][0])*k, line[i-1][1] + (line[i][1]-line[i-1][1])*k]); return out; }
+    acc += seg[i-1]; out.push(line[i]); } return out; }
+const tripLines = trips.map(t => t.lines.filter(l => l.length > 1));
+const tripLen = tripLines.map(ls => ls.map(l => { let s = 0; for (let i = 1; i < l.length; i++) s += hav(l[i-1], l[i]); return s; }));
+const flightArcs = A.flights.map(f => ({a:f[0], b:f[1], t0:f[2], t1:f[3], km:f[4], line:arc(f[0], f[1])}));
+
+function tracksAt(T){ const feats = [];
+  trips.forEach((t, i) => { if (T < t.t0) return; const f = Math.min(1, (T - t.t0) / (t.t1 - t.t0));
+    const total = tripLen[i].reduce((a, b) => a + b, 0); let want = total * f;
+    tripLines[i].forEach((l, j) => { if (want <= 0) return; const L = tripLen[i][j]; const part = want >= L ? l : partial(l, want / L); want -= L;
+      if (part.length > 1) feats.push({type:'Feature', properties:{trip:i}, geometry:{type:'LineString', coordinates:part}}); }); });
+  return {type:'FeatureCollection', features:feats}; }
+function flightsAt(T){ return {type:'FeatureCollection', features: flightArcs.filter(f => T >= f.t0).map(f => {
+  const k = Math.min(1, (T - f.t0) / Math.max(3600, (f.t1 - f.t0)));
+  return {type:'Feature', properties:{}, geometry:{type:'LineString', coordinates: partial(f.line, k)}}; })}; }
+
+const map = new maplibregl.Map({
+  container:'map', attributionControl:false, center:[62, 14], zoom:1.05, pitch:0, bearing:0, maxPitch:80, fadeDuration:0,
+  style:{version:8, projection:{type:'globe'},
+    sky:{'sky-color':'#000000','horizon-color':'#0d2238','fog-color':'#000000','sky-horizon-blend':.6,'horizon-fog-blend':.6,'fog-ground-blend':.9,
+      'atmosphere-blend':['interpolate',['linear'],['zoom'],0,1,5,.9,7,0]},
+    sources:{
+      night:{type:'raster', tiles:['https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_Black_Marble/default/2016-01-01/GoogleMapsCompatible_Level8/{z}/{y}/{x}.png'], tileSize:256, maxzoom:8},
+      sat:{type:'raster', tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'], tileSize:256, maxzoom:18},
+      dem:{type:'raster-dem', tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'], encoding:'terrarium', tileSize:256, maxzoom:13},
+      states:{type:'geojson', data:G.states, promoteId:'name'},
+      india:{type:'geojson', data:G.india || EMPTY},
+      tracks:{type:'geojson', data:EMPTY},
+      flights:{type:'geojson', data:EMPTY},
+      focus:{type:'geojson', data:EMPTY, lineMetrics:true},
+      rec:{type:'geojson', data:EMPTY},
+      photos:{type:'geojson', data:photoFC}
+    },
+    layers:[
+      {id:'bg', type:'background', paint:{'background-color':'#000'}},
+      {id:'night', type:'raster', source:'night', paint:{'raster-saturation':-.55,'raster-hue-rotate':195,'raster-brightness-max':.62,'raster-contrast':.1,'raster-fade-duration':0,'raster-opacity-transition':{duration:1200}}},
+      {id:'sat', type:'raster', source:'sat', paint:{'raster-opacity':0,'raster-brightness-max':.78,'raster-saturation':-.1,'raster-fade-duration':150,'raster-opacity-transition':{duration:1400}}},
+      {id:'st-fill', type:'fill', source:'states', paint:{'fill-color':'#ffffff',
+        'fill-opacity':['case',['boolean',['feature-state','hi'],false],.2,['boolean',['feature-state','lit'],false],.12,0],'fill-opacity-transition':{duration:900}}},
+      {id:'st-line', type:'line', source:'states', paint:{'line-color':['case',['boolean',['feature-state','lit'],false],'rgba(255,255,255,.62)','rgba(255,255,255,.11)'],
+        'line-width':['interpolate',['linear'],['zoom'],3,.5,7,1.2],'line-color-transition':{duration:900}}},
+      {id:'in-glow', type:'line', source:'india', paint:{'line-color':'#ffffff','line-width':7,'line-blur':7,'line-opacity':.16}},
+      {id:'in-line', type:'line', source:'india', paint:{'line-color':'#ffffff','line-width':1,'line-opacity':.6}},
+      {id:'tracks', type:'line', source:'tracks', layout:{'line-cap':'round','line-join':'round'}, paint:{'line-color':'#ffc46b','line-width':['interpolate',['linear'],['zoom'],3,1,8,2.4],'line-opacity':.6}},
+      {id:'flights', type:'line', source:'flights', layout:{'line-cap':'round'}, paint:{'line-color':'#ffffff','line-width':1.2,'line-opacity':.6,'line-dasharray':[1,2.2]}},
+      {id:'rec-line', type:'line', source:'rec', filter:['==',['geometry-type'],'LineString'], paint:{'line-color':'#ff3b2f','line-width':2,'line-dasharray':[2,2]}},
+      {id:'focus-glow', type:'line', source:'focus', layout:{'line-cap':'round','line-join':'round'}, paint:{'line-color':'#ffc46b','line-width':10,'line-blur':8,'line-opacity':.45}},
+      {id:'focus', type:'line', source:'focus', layout:{'line-cap':'round','line-join':'round'}, paint:{'line-width':3.2,
+        'line-gradient':['interpolate',['linear'],['line-progress'],0,'#ff9d2e',.6,'#ffd28a',1,'#ffffff']}},
+      {id:'heat', type:'heatmap', source:'photos', maxzoom:11, paint:{'heatmap-weight':.05,
+        'heatmap-intensity':['interpolate',['linear'],['zoom'],1,.35,5,.6,9,1.1],
+        'heatmap-radius':['interpolate',['linear'],['zoom'],1,4,4,9,7,16,10,26],
+        'heatmap-color':['interpolate',['linear'],['heatmap-density'],0,'rgba(0,0,0,0)',.04,'rgba(255,110,20,.10)',.18,'rgba(255,135,35,.38)',.42,'rgba(255,175,75,.62)',.7,'rgba(255,214,140,.82)',.92,'rgba(255,240,205,.95)',1,'rgba(255,255,245,1)'],
+        'heatmap-opacity':['interpolate',['linear'],['zoom'],7,.95,11,0]}},
+      {id:'pts-glow', type:'circle', source:'photos', minzoom:5.5, paint:{'circle-radius':['interpolate',['linear'],['zoom'],5.5,3,9,7,14,12],'circle-color':'#ffb648','circle-blur':1,'circle-opacity':.28}},
+      {id:'pts', type:'circle', source:'photos', paint:{'circle-radius':['interpolate',['linear'],['zoom'],2,.5,6,1,9,2,14,3.4],'circle-color':'#fff6e2','circle-opacity':['interpolate',['linear'],['zoom'],3,.5,7,.95]}},
+      {id:'pts-new', type:'circle', source:'photos', filter:['==',['get','t'],-1], paint:{'circle-radius':['interpolate',['linear'],['zoom'],2,4,8,9],'circle-color':'#ffffff','circle-blur':.85,'circle-opacity':.85}}
+    ]}
+});
+
+let T = T0, mode = 'intro', markers = [], focusTrip = -1, playing = false, tab = 'trips';
+const PT_LAYERS = ['heat','pts-glow','pts'];
+function setTime(t){ T = t; const f = ['<=',['get','t'],T];
+  PT_LAYERS.forEach(id => map.setFilter(id, f));
+  map.setFilter('pts-new', ['all',['<=',['get','t'],T],['>',['get','t'],T - 86400*2.2]]);
+  map.getSource('tracks').setData(tracksAt(T)); map.getSource('flights').setData(flightsAt(T)); }
+
+function litStates(T, animate){ firstVisit.forEach(v => map.setFeatureState({source:'states', id:stateNames[v.id]}, {lit: v.t <= T})); }
+
+function counters(T){ const shown = A.photos.filter(p => p[0] <= T);
+  let km = 0, prev = null;
+  for (const p of shown){ if (p[7] === 2) continue; if (prev){ const homeA = hav(HOME, [prev[1], prev[2]]) <= A.meta.home_r, homeB = hav(HOME, [p[1], p[2]]) <= A.meta.home_r;
+      if (!(homeA && homeB)){ const d = hav([prev[1], prev[2]], [p[1], p[2]]), h = Math.max(.01, (p[0]-prev[0])/3600); km += (d > 150 && d/h > 220) ? d : d * (d > 15 ? 1.15 : 1); } } prev = p; }
+  const st = firstVisit.filter(v => v.t <= T).length;
+  const tr = trips.filter(t => t.t0 <= T).length;
+  const hi = shown.reduce((m, p) => p[7] !== 2 && p[3] > m ? p[3] : m, 0);
+  return {km, st, tr, hi, n: shown.length}; }
+function paintStats(c){ $('#sKm').textContent = fmt(c.km); $('#sSt').textContent = c.st; $('#sStBar').style.width = (c.st / 36 * 100) + '%';
+  $('#sTr').textContent = c.tr; $('#sHi').textContent = fmt(c.hi); }
+function finalStats(){ const s = A.stats, r = A.records;
+  paintStats({km:s.km, st:s.states, tr:s.trips, hi:r.highest.alt});
+  $('#sKmSub').textContent = `${fmt(s.ground_km)} km on land · ${fmt(s.flight_km)} km in ${A.flights.length} flight${A.flights.length === 1 ? '' : 's'}`;
+  $('#sNights').textContent = `· ${s.nights_away} nights away`;
+  const MODEW = {flight:'by air', bike:'by bike', car:'by car', road:'by road', bus:'by bus', train:'by train', trek:'on foot'}, mc = {};
+  trips.forEach(t => { const k = MODEW[t.mode] || t.mode; mc[k] = (mc[k] || 0) + 1; });
+  $('#sTrSub').textContent = Object.entries(mc).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${k}`).join(' · ');
+  $('#sHiSub').textContent = `${r.highest.place} · ${dstr(r.highest.t)}`; }
+
+function privacyChip(){ $('#privacy').textContent = `On this computer · ${fmt(A.meta.library.located)} photos read · 0 uploaded`; }
+
+function buildTimeline(){ const svg = $('#tlsvg'), W = svg.clientWidth || 1200, Hh = 70, days = A.timeline.counts.length, bw = W / days;
+  const max = Math.max(...A.timeline.counts), y0 = 64; let h = '';
+  { const d0 = D(T0); let y = d0.getUTCFullYear(), mo = d0.getUTCMonth(); const months = (T1 - T0) / 86400 / 30.4;
+    const step = months > 30 ? 3 : 1;
+    while (true){ const t = Date.UTC(y, mo, 1) / 1000 - IST; if (t > T1) break;
+      if (t >= T0 - 86400){ const x = (t - T0) / 86400 * bw; h += `<text class="mon" x="${x + 3}" y="${Hh}">${MON[mo]}${mo === 0 && months > 12 ? ' ' + y : ''}</text><line x1="${x}" x2="${x}" y1="0" y2="${Hh - 9}" stroke="rgba(255,255,255,.08)"/>`; }
+      mo += step; if (mo > 11){ mo -= 12; y++; } } }
+  A.timeline.counts.forEach((c, i) => { if (!c) return; const hh = Math.max(1.5, Math.sqrt(c / max) * 40); h += `<rect x="${i * bw}" y="${y0 - hh - 4}" width="${Math.max(1, bw - .6)}" height="${hh}" fill="rgba(255,243,214,.55)"/>`; });
+  trips.forEach((t, i) => { const x0 = (dayISO(t.start) - T0) / 86400 * bw, x1 = (dayISO(t.end) - T0 + 86400) / 86400 * bw;
+    h += `<g class="seg" data-i="${i}"><rect x="${x0}" y="2" width="${Math.max(4, x1 - x0)}" height="${y0 - 6}" rx="4"/><text x="${x0 + 4}" y="13">${t.name.split(' ')[0].toUpperCase()}</text></g>`; });
+  h += `<line id="ph" x1="0" x2="0" y1="0" y2="${Hh - 9}" stroke="#ff3b2f" stroke-width="1.5" opacity="0"/>`;
+  svg.innerHTML = h; svg.querySelectorAll('.seg').forEach(g => g.onclick = () => openTrip(+g.dataset.i)); }
+function playhead(T){ const ph = $('#ph'); if (!ph) return; const W = $('#tlsvg').clientWidth, x = (T - T0) / (T1 - T0) * W; ph.setAttribute('x1', x); ph.setAttribute('x2', x); ph.setAttribute('opacity', 1); }
+
+function coverOf(t){ return t.cover >= 0 && A.heroes[t.cover] ? A.heroes[t.cover].file : ''; }
+function panelTrips(){ tab = 'trips'; setTab();
+  $('#panel').innerHTML = `<div class="phead"><span class="t">Trips</span><span class="n">${trips.length} · ${fmt(A.stats.km)} km</span></div><div class="pbody">${
+    trips.map((t, i) => `<div class="trow" data-i="${i}"><img src="${coverOf(t)}" alt=""><div><div class="nm">${t.name}</div><div class="mt">${dstr(dayISO(t.start))} – ${dstr(dayISO(t.end))} · ${t.photos} photos</div></div><div class="km">${fmt(t.km)}<small>KM · ${t.mode.toUpperCase()}</small></div></div>`).join('')}</div>`;
+  $('#panel').querySelectorAll('.trow').forEach(r => r.onclick = () => openTrip(+r.dataset.i)); }
+
+function hourHist(){ const h = new Array(24).fill(0); A.photos.forEach(p => { if (p[7] !== 2) h[D(p[0]).getUTCHours()]++; }); return h; }
+function panelRecords(){ tab = 'records'; setTab(); const r = A.records, s = A.stats, hh = hourHist(), mx = Math.max(...hh);
+  const rows = [
+    ['highest', 'Highest photo', `${fmt(r.highest.alt)}<small>m</small>`, `${r.highest.place} · ${dstr(r.highest.t)}`],
+    ['farthest', 'Farthest from home', `${fmt(r.farthest.km)}<small>km</small>`, `${r.farthest.place} · ${dstr(r.farthest.t)}`],
+    ['busiest', 'Busiest day', `${r.busiest.n}<small>photos</small>`, `${r.busiest.place} · ${dstr(dayISO(r.busiest.day))}`],
+    r.longest_day && ['longest', 'Longest day on the road', `${fmt(r.longest_day.km)}<small>km</small>`, `${r.longest_day.from} → ${r.longest_day.to} · ${dstr(dayISO(r.longest_day.day))}`],
+    r.top_place && ['top', 'Most photographed place', `${r.top_place.n}<small>photos</small>`, r.top_place.place],
+    r.highest_air && ['air', 'Highest overall', `${fmt(r.highest_air.alt)}<small>m</small>`, `In the air, window seat · ${dstr(r.highest_air.t)}`],
+  ].filter(Boolean);
+  $('#panel').innerHTML = `<div class="phead"><span class="t">Records</span><span class="n">from ${fmt(A.meta.library.located)} photos</span></div><div class="pbody">${
+    rows.map(x => `<div class="rrow" data-r="${x[0]}"><div class="k">${x[1]}</div><div class="v">${x[2]}</div><div class="s">${x[3]}</div></div>`).join('')}
+    <div class="rrow" data-r="golden"><div class="k">Golden-hour photos</div><div class="v">${s.golden_pct}<small>%</small></div><div class="s">taken within 45 min of sunrise or sunset</div>
+    <div class="hours">${hh.map((v, i) => `<i class="${(i >= 5 && i <= 7) || (i >= 17 && i <= 19) ? 'g' : ''}" style="height:${Math.max(3, v / mx * 100)}%"></i>`).join('')}</div><div class="hours-l"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div></div></div>`;
+  $('#panel').querySelectorAll('.rrow').forEach(el => el.onclick = () => showRecord(el.dataset.r)); }
+
+function panelStates(){ tab = 'states'; setTab(); const visited = new Set(firstVisit.map(v => v.id));
+  const left = stateNames.filter((n, i) => !visited.has(i));
+  $('#panel').innerHTML = `<div class="phead"><span class="t">States &amp; UTs</span><span class="n">${firstVisit.length} / ${stateNames.length}</span></div><div class="pbody">${
+    firstVisit.map((v, k) => `<div class="srow" data-s="${v.id}"><span class="i">${String(k + 1).padStart(2, '0')}</span><span>${stateNames[v.id]}</span><span class="d">${dstr(v.t)}<br>${fmt(v.photos)} photos</span></div>`).join('')}
+    <div class="togo"><b>${left.length} to go:</b> ${left.join(', ')}</div></div>`;
+  $('#panel').querySelectorAll('.srow').forEach(el => el.onclick = () => focusState(+el.dataset.s)); }
+function setTab(){ document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab)); }
+
+function clearMarkers(){ markers.forEach(m => m.remove()); markers = []; }
+let lastDeclutter = 0;
+function declutter(){ const boxes = [];
+  markers.forEach(m => { const card = m.getElement().querySelector('.card'); if (!card) return; card.classList.remove('hide');
+    const r = card.getBoundingClientRect(), pad = 6, hit = boxes.some(b => r.left < b.right + pad && r.right > b.left - pad && r.top < b.bottom + pad && r.bottom > b.top - pad);
+    if (hit) card.classList.add('hide'); else boxes.push(r); }); }
+map.on('render', () => { const now = performance.now(); if (markers.length && now - lastDeclutter > 180){ lastDeclutter = now; declutter(); } });
+function heroPin(i, big){ const h = A.heroes[i]; if (!h || !h.file) return null; const el = document.createElement('div');
+  el.innerHTML = `<div class="pin${big ? ' big' : ''}"><div class="card"><img src="${h.file}" alt=""><span>${h.place}</span></div><i class="stem"></i><b class="dot"></b></div>`;
+  el.querySelector('.card').onclick = e => { e.stopPropagation(); openPhoto(i); };
+  const m = new maplibregl.Marker({element:el, anchor:'bottom'}).setLngLat([h.lon, h.lat]).addTo(map); markers.push(m); return m; }
+function tagPin(ll, html){ const el = document.createElement('div'); el.innerHTML = `<div class="pin">${html}</div>`;
+  const m = new maplibregl.Marker({element:el, anchor:'bottom'}).setLngLat(ll).addTo(map); markers.push(m); return m; }
+
+function satMode(on){ map.setPaintProperty('sat', 'raster-opacity', on ? .92 : 0); map.setPaintProperty('night', 'raster-opacity', on ? .0 : 1);
+  map.setPaintProperty('heat', 'heatmap-opacity', on ? 0 : ['interpolate',['linear'],['zoom'],7,.95,11,0]);
+  map.setPaintProperty('st-line', 'line-opacity', on ? .35 : 1); map.setPaintProperty('in-glow', 'line-opacity', on ? .05 : .16);
+  map.setTerrain(on ? {source:'dem', exaggeration:1.2} : null); }
+function dimOthers(ti){ const op = ti < 0 ? ['interpolate',['linear'],['zoom'],3,.5,7,.95] : ['case',['==',['get','trip'],ti],1,.12], gl = ti < 0 ? .28 : ['case',['==',['get','trip'],ti],.5,.04];
+  map.setPaintProperty('pts', 'circle-opacity', op); map.setPaintProperty('pts-glow', 'circle-opacity', gl);
+  map.setPaintProperty('tracks', 'line-opacity', ti < 0 ? .6 : ['case',['==',['get','trip'],ti],0,.18]); }
+function indiaCam(){ const c = map.cameraForBounds([[68.2, 6.8], [97.4, 36.2]], {padding: padding()}); return {center: c.center, zoom: c.zoom}; }
+function bboxOf(coords){ let x0 = 180, y0 = 90, x1 = -180, y1 = -90; coords.forEach(c => { x0 = Math.min(x0, c[0]); y0 = Math.min(y0, c[1]); x1 = Math.max(x1, c[0]); y1 = Math.max(y1, c[1]); }); return [[x0, y0], [x1, y1]]; }
+function padding(){ const portrait = innerWidth / innerHeight < .8; return portrait ? {top:250, bottom: innerHeight * .42 + 20, left:24, right:24} : {top:84, bottom:118, left:340, right:400}; }
+
+let drawTok = 0;
+async function drawFocus(lines, ms){ const tok = ++drawTok, all = []; lines.forEach(l => all.push(...l));
+  const t0 = performance.now();
+  while (tok === drawTok){ const f = Math.min(1, (performance.now() - t0) / ms), k = ease(f);
+    map.getSource('focus').setData({type:'FeatureCollection', features:[{type:'Feature', properties:{}, geometry:{type:'LineString', coordinates: partial(all, k)}}]});
+    if (f >= 1) break; await new Promise(requestAnimationFrame); } }
+
+async function openTrip(i, opts = {}){ if (i < 0 || i >= trips.length) return; const t = trips[i]; focusTrip = i; mode = 'trip'; window.__landed = false;
+  clearMarkers(); document.querySelectorAll('#tl .seg').forEach(g => g.classList.toggle('on', +g.dataset.i === i));
+  dimOthers(i); const night = !!opts.night, fdur = opts.duration ?? 3200;
+  if (night) satMode(false); else setTimeout(() => { if (focusTrip === i) satMode(true); }, fdur * .55);
+  const ground = A.photos.filter(p => p[4] === i && p[7] !== 2 && hav(HOME, [p[1], p[2]]) > A.meta.home_r).map(p => [p[1], p[2]]);
+  const bb = bboxOf(ground.length ? ground : [HOME]);
+  const cam = map.cameraForBounds(bb, {padding: padding()});
+  const pitch = night ? 30 : (t.highest.alt > 1500 ? 62 : 50);
+  map.flyTo({center: cam.center, zoom: Math.min(cam.zoom, night ? 6.3 : 13.5) - (pitch > 55 ? .25 : 0), pitch, bearing: opts.bearing ?? (i % 2 ? -18 : 16), duration: fdur, essential:true, curve:1.5});
+  if (!opts.noPanel) renderTripPanel(i);
+  map.getSource('focus').setData(EMPTY);
+  await sleep(fdur * .75);
+  if (focusTrip !== i) return;
+  window.__landed = true; drawFocus(tripLines[i].length ? tripLines[i] : [], opts.drawMs ?? 3800);
+  const order = [t.cover, ...t.heroes.filter(h => h !== t.cover)];
+  order.forEach((h, k) => setTimeout(() => { if (focusTrip === i && h >= 0) heroPin(h, false); }, 250 + k * 160)); }
+
+function profileSVG(prof){ if (!prof.length) return ''; const W = 324, Hh = 76, mx = Math.max(...prof.map(p => p[1])), mn = Math.min(...prof.map(p => p[1])), L = prof[prof.length - 1][0] || 1;
+  const pts = prof.map(p => [p[0] / L * W, Hh - 8 - (p[1] - mn) / Math.max(1, mx - mn) * (Hh - 22)]);
+  const d = 'M' + pts.map(p => p.map(v => v.toFixed(1)).join(',')).join('L'); const top = pts.reduce((a, b) => b[1] < a[1] ? b : a);
+  return `<svg id="prof" viewBox="0 0 ${W} ${Hh}" preserveAspectRatio="none"><defs><linearGradient id="pg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#ffc46b" stop-opacity=".45"/><stop offset="1" stop-color="#ffc46b" stop-opacity="0"/></linearGradient></defs>
+    <path d="${d}L${W},${Hh}L0,${Hh}Z" fill="url(#pg)"/><path d="${d}" fill="none" stroke="#ffc46b" stroke-width="1.4"/>
+    <circle cx="${top[0]}" cy="${top[1]}" r="3" fill="#fff"/><text x="${Math.min(top[0] + 6, W - 70)}" y="${Math.max(top[1] - 4, 10)}" font-family="JetBrains Mono" font-size="9" fill="#fff">${fmt(mx)} m</text>
+    <text x="0" y="${Hh}" font-family="JetBrains Mono" font-size="8" fill="rgba(255,255,255,.4)">0 km</text><text x="${W}" y="${Hh}" text-anchor="end" font-family="JetBrains Mono" font-size="8" fill="rgba(255,255,255,.4)">${fmt(L)} km</text></svg>`; }
+
+function renderTripPanel(i){ const t = trips[i], mode = {bike:'by bike', car:'by car', road:'by road', bus:'by bus', train:'by train', trek:'on foot', flight:'flights + cabs'}[t.mode] || t.mode;
+  $('#panel').innerHTML = `<div id="trip" style="display:flex;flex-direction:column;height:100%">
+    <div class="cover"><img src="${coverOf(t)}" alt=""><button class="close" id="tclose">✕</button><div class="cap"><div class="mt">${dstr(dayISO(t.start))} – ${dstr(dayISO(t.end), true)} · ${t.days} days · ${mode}</div><h2>${t.name}</h2></div></div>
+    <div class="pbody">
+      <div class="grid4"><div><div class="k">Distance</div><div class="v">${fmt(t.km)}<small>km</small></div></div><div><div class="k">Photos</div><div class="v">${fmt(t.photos)}</div></div>
+      <div><div class="k">Highest</div><div class="v">${fmt(t.highest.alt)}<small>m</small></div></div><div><div class="k">States</div><div class="v">${t.states.length}</div></div></div>
+      ${t.highest.alt > 1200 ? `<div class="sub"><span>Altitude along the way</span><span>${t.highest.place}</span></div>${profileSVG(t.profile)}` : ''}
+      ${t.daylog && t.daylog.length > 1 ? `<div class="sub"><span>Day by day</span><span>${t.daylog.length} days</span></div><div class="days">${t.daylog.map((d, k) => `<button class="day" data-k="${k}"><span class="dn">DAY ${d.n}<small>${dstr(dayISO(d.d))}</small></span><span class="dr">${d.from && d.from !== d.to ? d.from + ' → ' + d.to : d.top}</span><span class="dk">${[d.km > 3 ? fmt(d.km) + ' km' : '', d.fly ? '✈ ' + fmt(d.fly) + ' km' : '', d.photos + ' photos', d.alt > 1500 ? '▲ ' + fmt(d.alt) + ' m' : ''].filter(Boolean).join(' · ')}</span></button>`).join('')}</div>` : ''}
+      <div class="sub"><span>Photos on the map</span><span>${t.heroes.length}</span></div>
+      <div class="strip">${t.heroes.map(h => `<button data-h="${h}"><img src="${A.heroes[h].file}" alt=""><span>${A.heroes[h].place}</span></button>`).join('')}</div>
+      <div class="sub"><span>States on this trip</span><span></span></div><div class="chips">${t.states.map(s => `<span>${stateNames[s]}</span>`).join('')}</div>
+    </div>
+    <div class="tnav"><button id="tprev">← ${i > 0 ? trips[i - 1].name.split(' ')[0] : ''}</button><button id="tall">All trips</button><button id="tnext">${i < trips.length - 1 ? trips[i + 1].name.split(' ')[0] : ''} →</button></div></div>`;
+  $('#tclose').onclick = $('#tall').onclick = () => overview();
+  $('#tprev').onclick = () => openTrip(i - 1); $('#tnext').onclick = () => openTrip(i + 1);
+  $('#panel').querySelectorAll('.strip button').forEach(b => b.onclick = () => flyToHero(+b.dataset.h));
+  $('#panel').querySelectorAll('.day').forEach(b => b.onclick = () => showDay(i, +b.dataset.k)); }
+
+async function showDay(i, k){ const t = trips[i], d = t.daylog[k], d0 = dayISO(d.d), d1 = d0 + 86400;
+  document.querySelectorAll('.day').forEach(b => { b.classList.toggle('on', +b.dataset.k === k); if (+b.dataset.k === k) b.scrollIntoView({block:'center', behavior:'smooth'}); });
+  clearMarkers(); drawTok++; focusTrip = i; satMode(true);
+  const inDay = ['all',['>=',['get','t'],d0],['<',['get','t'],d1]];
+  map.setPaintProperty('pts', 'circle-opacity', ['case', inDay, 1, ['==',['get','trip'],i], .35, .06]);
+  map.setPaintProperty('pts-glow', 'circle-opacity', ['case', inDay, .6, .03]);
+  const pts = A.photos.filter(p => p[0] >= d0 && p[0] < d1 && p[7] !== 2).map(p => [p[1], p[2]]);
+  const bb = d.bbox[2] - d.bbox[0] < .02 && d.bbox[3] - d.bbox[1] < .02 ? [[d.bbox[0] - .03, d.bbox[1] - .03], [d.bbox[2] + .03, d.bbox[3] + .03]] : [[d.bbox[0], d.bbox[1]], [d.bbox[2], d.bbox[3]]];
+  const cam = map.cameraForBounds(bb, {padding: padding()});
+  map.flyTo({center: cam.center, zoom: Math.min(cam.zoom, 13.2), pitch: d.alt > 1500 ? 60 : 50, bearing: map.getBearing() + 12, duration: 2400, essential:true});
+  await sleep(1900); if (focusTrip !== i) return;
+  const path = []; pts.forEach(p => { if (!path.length || hav(path[path.length - 1], p) > 1.2) path.push(p); });
+  if (path.length > 1) drawFocus([path], 2200); else map.getSource('focus').setData(EMPTY);
+  if (d.hero >= 0) heroPin(d.hero, true); }
+
+function centerOn(ll, ms = 700){ return new Promise(res => { const p = map.project(ll), c = {x: innerWidth / 2, y: innerHeight / 2}, pd = padding();
+  const cx = (pd.left + innerWidth - pd.right) / 2, cy = (pd.top + innerHeight - pd.bottom) / 2;
+  map.panBy([p.x - cx, p.y - cy], {duration: ms}); setTimeout(res, ms + 50); }); }
+function arrived(){ return new Promise(res => map.once('moveend', res)); }
+function flyToHero(h){ const x = A.heroes[h]; map.flyTo({center:[x.lon, x.lat], zoom: x.alt > 2500 ? 12 : 14, pitch: 62, bearing: map.getBearing() + 25, padding: padding(), duration: 2600, essential:true});
+  setTimeout(() => openPhoto(h), 2500); }
+
+function openPhoto(i){ const h = A.heroes[i], t = h.trip >= 0 ? trips[h.trip].name : 'Around home';
+  $('#lbImg').src = h.file; $('#lbH').textContent = h.place;
+  $('#lbMeta').innerHTML = `<span><b>${dstr(h.t, true)}</b> · ${tstr(h.t)}</span><span>Altitude <b>${fmt(h.alt)} m</b></span><span><b>${h.lat.toFixed(4)}° N, ${h.lon.toFixed(4)}° E</b></span><span>${t}</span>`;
+  $('#lbCr').innerHTML = h.credit ? `Sample photo: ${h.credit} · ${h.license} · <a href="${h.source}" target="_blank" rel="noopener">Wikimedia Commons</a>` : '';
+  $('#lb').classList.add('on'); }
+$('#lb').onclick = () => $('#lb').classList.remove('on');
+
+function overview(opts = {}){ mode = 'overview'; focusTrip = -1; drawTok++; clearMarkers(); satMode(false); dimOthers(-1);
+  map.getSource('focus').setData(EMPTY); map.getSource('rec').setData(EMPTY);
+  firstVisit.forEach(v => map.setFeatureState({source:'states', id:stateNames[v.id]}, {hi:false}));
+  document.querySelectorAll('#tl .seg').forEach(g => g.classList.remove('on'));
+  const cam = indiaCam(); map.flyTo({...cam, pitch: 0, bearing: 0, duration: opts.duration ?? 2600, essential:true});
+  if (tab === 'records') panelRecords(); else if (tab === 'states') panelStates(); else panelTrips(); }
+
+async function showRecord(k){ const r = A.records; clearMarkers(); drawTok++; map.getSource('focus').setData(EMPTY); map.getSource('rec').setData(EMPTY);
+  if (k === 'highest'){ const ti = r.highest.trip; dimOthers(ti); focusTrip = -2;
+    setTimeout(() => satMode(true), 0);
+    map.flyTo({center:[r.highest.lon, r.highest.lat], zoom:11.2, pitch:58, bearing:-25, padding: padding(), duration:3600, essential:true});
+    await arrived(); await centerOn([r.highest.lon, r.highest.lat]); const hh = A.heroes[r.highest.hero] || A.heroes.find(x => x.place === r.highest.place);
+    const el = tagPin([r.highest.lon, r.highest.lat], `<div class="altpin"><div class="altcard">${hh ? `<img src="${hh.file}" alt="">` : ''}<div class="tag"><b>${fmt(r.highest.alt)} m</b>${r.highest.place}</div></div><i class="rule"></i><i class="base"></i></div>`);
+    if (hh) el.getElement().querySelector('img').onclick = () => openPhoto(A.heroes.indexOf(hh)); }
+  else if (k === 'farthest'){ satMode(false); dimOthers(-1); const line = arc(HOME, [r.farthest.lon, r.farthest.lat]);
+    map.fitBounds(bboxOf(line), {padding: padding(), duration:2600, pitch:20}); await sleep(1800);
+    let t0 = performance.now(); while (true){ const f = Math.min(1, (performance.now() - t0) / 1600);
+      map.getSource('rec').setData({type:'FeatureCollection', features:[{type:'Feature', properties:{}, geometry:{type:'LineString', coordinates: partial(line, ease(f))}}]}); if (f >= 1) break; await new Promise(requestAnimationFrame); }
+    const mid = line[Math.floor(line.length / 2)];
+    tagPin(mid, `<div class="tag"><b>${fmt(r.farthest.km)} km</b>from home</div>`); tagPin(HOME, `<div class="tag">Home · ${A.meta.home.name}</div>`);
+    const h = r.farthest.hero ?? A.heroes.findIndex(x => x.place === r.farthest.place); if (h >= 0) heroPin(h, true); }
+  else if (k === 'busiest' || k === 'longest'){ const day = k === 'busiest' ? r.busiest.day : r.longest_day.day, d0 = dayISO(day), d1 = d0 + 86400;
+    const pts = A.photos.filter(p => p[0] >= d0 && p[0] < d1 && p[7] !== 2); satMode(true); focusTrip = -2;
+    map.setPaintProperty('pts', 'circle-opacity', ['case',['all',['>=',['get','t'],d0],['<',['get','t'],d1]],1,.1]);
+    map.setPaintProperty('pts-glow', 'circle-opacity', ['case',['all',['>=',['get','t'],d0],['<',['get','t'],d1]],.6,.03]);
+    const cam = map.cameraForBounds(bboxOf(pts.map(p => [p[1], p[2]])), {padding: padding()});
+    map.flyTo({center:cam.center, zoom:Math.min(cam.zoom, 15), pitch:55, bearing:20, duration:3000, essential:true}); await sleep(2600);
+    if (k === 'longest') drawFocus([pts.map(p => [p[1], p[2]])], 3200);
+    const lp = pts[Math.floor(pts.length / 2)];
+    tagPin([lp[1], lp[2]], k === 'busiest' ? `<div class="tag"><b>${r.busiest.n}</b>photos in one day</div>` : `<div class="tag"><b>${fmt(r.longest_day.km)} km</b>in one day</div>`);
+    const h = A.heroes.findIndex(x => x.t >= d0 && x.t < d1); if (h >= 0) heroPin(h, false); }
+  else if (k === 'top'){ const h = r.top_place.hero ?? A.heroes.findIndex(x => x.place === r.top_place.place); if (h >= 0){ const x = A.heroes[h]; satMode(true); dimOthers(x.trip); focusTrip = -2;
+    map.flyTo({center:[x.lon, x.lat], zoom:12.4, pitch:62, bearing:40, padding: padding(), duration:3200, essential:true}); await arrived(); await centerOn([x.lon, x.lat]); heroPin(h, true);
+    tagPin([x.lon + .02, x.lat - .015], `<div class="tag"><b>${r.top_place.n}</b>photos here</div>`); } }
+  else if (k === 'air'){ satMode(false); dimOthers(-1); const f = flightArcs.find(f => f.t0 <= r.highest_air.t && f.t1 >= r.highest_air.t) || flightArcs[0]; if (!f) return;
+    map.fitBounds(bboxOf(f.line), {padding: padding(), duration:2600}); await sleep(2200);
+    const h = r.highest_air.hero ?? A.heroes.findIndex(x => x.alt > 6200); if (h >= 0) heroPin(h, true); tagPin(f.line[40], `<div class="tag"><b>${fmt(r.highest_air.alt)} m</b>above the ground</div>`); }
+  else if (k === 'golden'){ overview(); } }
+
+function focusState(id){ const f = G.states.features.find(x => x.properties.name === stateNames[id]); if (!f) return;
+  firstVisit.forEach(v => map.setFeatureState({source:'states', id:stateNames[v.id]}, {hi: v.id === id}));
+  const cs = []; (f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates).forEach(p => cs.push(...p[0]));
+  map.fitBounds(bboxOf(cs), {padding: padding(), duration:2200, pitch:0, bearing:0}); }
+
+async function scanIntro(){ const mos = $('#mosaic'), n = 16 * 6, tiles = [];
+  const pool = (A.mosaic && A.mosaic.length ? A.mosaic : A.heroes.map(h => h.file)).filter(Boolean);
+  for (let i = 0; i < n; i++){ const el = document.createElement('i'); const f = pool.length ? pool[(i * 7) % pool.length] : '';
+    if (i % 3 === 1 || !f) el.className = 'dark'; else el.style.backgroundImage = `url(${f})`; mos.appendChild(el); tiles.push(el); }
+  const order = tiles.map((_, i) => i).sort(() => Math.random() - .5), total = A.meta.library.total, t0 = performance.now(), dur = 2600;
+  const lines = $('#scanLines'); lines.innerHTML = 'Reading <b>location</b> and <b>date</b> only · <em>nothing leaves this computer</em>';
+  while (true){ const f = Math.min(1, (performance.now() - t0) / dur); $('#scanNum').textContent = fmt(total * ease(f));
+    order.slice(0, Math.floor(order.length * Math.min(1, f * 1.3))).forEach(k => tiles[k].classList.add('on')); if (f >= 1) break; await new Promise(requestAnimationFrame); }
+  lines.innerHTML += `<br><b>${fmt(A.meta.library.located)}</b> with location · ${fmt(A.meta.library.screenshots)} screenshots skipped · ${fmt(A.meta.library.no_location)} without GPS`;
+  await sleep(1100);
+  tiles.forEach((el, k) => { el.style.transform = `translate(${(Math.random() - .5) * 60}px, ${(Math.random() - .5) * 60}px) scale(.08)`; el.style.filter = 'brightness(3)'; el.style.borderRadius = '50%'; });
+  await sleep(600); $('#scan').style.opacity = 0; await sleep(900); $('#scan').remove(); }
+
+async function sweep(ms){ const t0 = performance.now(); $('#month').style.opacity = 1; let lastSt = 0;
+  while (true){ const f = Math.min(1, (performance.now() - t0) / ms), k = f < .1 ? f * f * 5 : f, TT = T0 + (T1 - T0) * Math.min(1, k);
+    setTime(TT); litStates(TT); const c = counters(TT); paintStats(c); playhead(TT);
+    const d = D(TT); $('#monthM').textContent = MON[d.getUTCMonth()];
+    if (c.st > lastSt){ const v = firstVisit[c.st - 1]; $('#ticker').innerHTML = `<b>${String(c.st).padStart(2, '0')}/36</b> · ${stateNames[v.id]}`; lastSt = c.st; }
+    if (f >= 1) break; await new Promise(requestAnimationFrame); }
+  map.setFilter('pts-new', ['==',['get','t'],-1]); $('#month').style.opacity = 0; }
+
+async function intro(){ if (Q.has('skip')){ document.getElementById('scan').remove(); return finish(true); }
+  await scanIntro();
+  document.body.classList.remove('intro'); $('#right').style.opacity = 0; $('#tl').style.opacity = 1;
+  map.easeTo({center:[72, 18], zoom:1.6, duration:1400, easing: t => t});
+  await sleep(900);
+  map.flyTo({...indiaCam(), duration:3600, curve:1.6, essential:true});
+  await sleep(2200);
+  await sweep(7600);
+  finish(false); }
+
+function finish(instant){ document.body.classList.remove('intro'); $('#right').style.opacity = '';
+  setTime(T1); litStates(T1); finalStats(); playhead(T1); map.setFilter('pts-new', ['==',['get','t'],-1]);
+  $('#ticker').innerHTML = `<b>${A.stats.golden_pct}%</b> of photos in golden hour`;
+  mode = 'overview'; panelTrips();
+  if (instant) map.jumpTo(indiaCam());
+  if (Q.get('trip')){ const i = trips.findIndex(t => t.id === Q.get('trip')); if (i >= 0) setTimeout(() => openTrip(i), instant ? 600 : 0); }
+  if (Q.get('record')) setTimeout(() => { panelRecords(); showRecord(Q.get('record')); }, 700);
+  if (Q.has('play')) setTimeout(playYear, 800);
+  if (Q.has('share')) setTimeout(openShare, 600);
+  window.__map = map; setTimeout(() => { window.__ready = true; }, 300); }
+
+async function playYear(){ if (playing) return; playing = true; document.body.classList.add('playing'); clearMarkers(); $('#playBtn').textContent = '■ Stop';
+  setTime(T0); litStates(T0); paintStats({km:0, st:0, tr:0, hi:0}); satMode(false); dimOthers(-1);
+  ['#sKmSub', '#sTrSub', '#sHiSub', '#sNights'].forEach(k => $(k).textContent = '');
+  map.flyTo({...indiaCam(), pitch:0, bearing:0, duration:1400, essential:true}); await sleep(1500);
+  $('#month').style.opacity = 1;
+  for (let i = 0; i < trips.length && playing; i++){ const t = trips[i];
+    await tween(T, t.t0 - 86400, 900); if (!playing) break;
+    $('#monthM').textContent = MON[D(t.t0 + 86400).getUTCMonth()];
+    openTrip(i, {noPanel:true, duration:2600, drawMs:2600, night:true});
+    await tween(t.t0, t.t1, 3000, true);
+    showBig(t); await sleep(1700); hideBig(); if (!playing) break;
+    if (i < trips.length - 1){ satMode(false); dimOthers(-1); clearMarkers(); drawTok++; map.getSource('focus').setData(EMPTY); focusTrip = -1;
+      map.flyTo({...indiaCam(), pitch:0, bearing:0, duration:1500, essential:true}); await sleep(1200); } }
+  await tween(T, T1, 700); stopPlay(true); }
+async function tween(a, b, ms, silentStates){ const t0 = performance.now();
+  while (playing){ const f = Math.min(1, (performance.now() - t0) / ms), TT = a + (b - a) * f; setTime(TT); litStates(TT); paintStats(counters(TT)); playhead(TT);
+    if (f >= 1) break; await new Promise(requestAnimationFrame); } }
+function showBig(t){ if (t.cover < 0) return; const h = A.heroes[t.cover]; $('#bigImg').src = h.file; $('#bigMt').textContent = `${MON[D(dayISO(t.start)).getUTCMonth()]} · ${fmt(t.km)} km · ${t.photos} photos`;
+  $('#bigH').textContent = t.name; $('#big').classList.add('on'); }
+function hideBig(){ $('#big').classList.remove('on'); }
+function stopPlay(done){ playing = false; document.body.classList.remove('playing'); hideBig(); $('#month').style.opacity = 0; $('#playBtn').textContent = '▶ Play my year';
+  setTime(T1); litStates(T1); finalStats(); playhead(T1); overview(); if (done) setTimeout(openShare, 2400); }
+
+function project(lon, lat, box){ const r = Math.PI / 180, merc = l => Math.log(Math.tan(Math.PI / 4 + l * r / 2));
+  const x0 = 67.5, x1 = 98, y0 = merc(6.2), y1 = merc(37.6), s = Math.min(box.w / (x1 - x0), box.h / ((y1 - y0) / r));
+  const ox = box.x + (box.w - (x1 - x0) * s) / 2, oy = box.y + (box.h - (y1 - y0) / r * s) / 2;
+  return [ox + (lon - x0) * s, oy + (y1 - merc(lat)) / r * s]; }
+async function openShare(){ await document.fonts.load('900 40px Doto'); await document.fonts.load('500 20px "JetBrains Mono"');
+  const c = $('#card'), g = c.getContext('2d'), W = 1080, Hh = 1920, s = A.stats, r = A.records, box = {x:20, y:230, w:1040, h:1210};
+  g.fillStyle = '#000'; g.fillRect(0, 0, W, Hh);
+  const grd = g.createRadialGradient(540, 820, 50, 540, 820, 760); grd.addColorStop(0, 'rgba(255,170,60,.10)'); grd.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = grd; g.fillRect(0, 0, W, Hh);
+  g.fillStyle = '#f3f1ec'; g.font = '900 64px Doto'; g.fillText((A.meta.title || 'My ' + LABEL).toUpperCase(), 70, 140);
+  g.font = '500 24px "JetBrains Mono"'; g.fillStyle = 'rgba(243,241,236,.55)'; g.fillText('IN PHOTOS · WHERE I WENT', 72, 190);
+  const visited = new Set(firstVisit.map(v => stateNames[v.id]));
+  G.states.features.forEach(f => { const polys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates; g.beginPath();
+    polys.forEach(p => p.forEach(ring => ring.forEach((pt, k) => { const [x, y] = project(pt[0], pt[1], box); k ? g.lineTo(x, y) : g.moveTo(x, y); })));
+    const on = visited.has(f.properties.name); g.fillStyle = on ? 'rgba(255,255,255,.09)' : 'rgba(255,255,255,.015)'; g.fill('evenodd');
+    g.strokeStyle = on ? 'rgba(255,255,255,.55)' : 'rgba(255,255,255,.16)'; g.lineWidth = on ? 1.4 : .8; g.stroke(); });
+  g.save(); g.globalCompositeOperation = 'lighter';
+  A.photos.forEach(p => { if (p[7] === 2) return; const [x, y] = project(p[1], p[2], box); g.fillStyle = 'rgba(255,140,40,.05)'; g.beginPath(); g.arc(x, y, 14, 0, 7); g.fill(); });
+  A.photos.forEach(p => { if (p[7] === 2) return; const [x, y] = project(p[1], p[2], box); g.fillStyle = 'rgba(255,190,90,.16)'; g.beginPath(); g.arc(x, y, 5, 0, 7); g.fill(); });
+  A.photos.forEach(p => { if (p[7] === 2) return; const [x, y] = project(p[1], p[2], box); g.fillStyle = 'rgba(255,246,225,.8)'; g.fillRect(x - 1.1, y - 1.1, 2.2, 2.2); });
+  g.restore();
+  g.setLineDash([3, 6]); g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 1.5;
+  flightArcs.forEach(f => { g.beginPath(); f.line.forEach((pt, k) => { const [x, y] = project(pt[0], pt[1], box); k ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke(); }); g.setLineDash([]);
+  g.font = '500 24px "JetBrains Mono"'; g.fillStyle = '#f3f1ec'; g.shadowColor = '#000'; g.shadowBlur = 8;
+  trips.forEach(t => { const c0 = t.center ? {lon:t.center[0], lat:t.center[1]} : t.stops[Math.floor(t.stops.length / 2)]; const [x, y] = project(c0.lon, c0.lat, box); g.fillText(t.name.split(' ')[0].toUpperCase(), x + 16, y + 8); }); g.shadowBlur = 0;
+  const stats = [[fmt(s.km), 'KM TRAVELLED'], [`${s.states}/36`, 'STATES & UTs'], [String(s.trips), 'TRIPS'], [fmt(r.highest.alt) + ' m', 'HIGHEST PHOTO']];
+  stats.forEach((st, k) => { const x = 70 + (k % 2) * 480, y = 1540 + Math.floor(k / 2) * 160;
+    g.strokeStyle = 'rgba(243,241,236,.18)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x, y - 62); g.lineTo(x + 430, y - 62); g.stroke();
+    g.fillStyle = '#f3f1ec'; g.font = '900 84px Doto'; g.fillText(st[0], x, y + 28); g.font = '500 20px "JetBrains Mono"'; g.fillStyle = 'rgba(243,241,236,.55)'; g.fillText(st[1], x + 2, y + 70); });
+  g.fillStyle = 'rgba(243,241,236,.4)'; g.font = '500 18px "JetBrains Mono"'; g.fillText(`${fmt(A.meta.library.located)} PHOTOS · MADE ON MY COMPUTER · NOTHING UPLOADED`, 70, 1860);
+  g.fillStyle = '#ff3b2f'; g.beginPath(); g.arc(1010, 128, 12, 0, 7); g.fill();
+  $('#share').classList.add('on'); }
+$('#dlBtn').onclick = () => { const a = document.createElement('a'); a.download = `photo-atlas-${LABEL}.png`; a.href = $('#card').toDataURL('image/png'); a.click(); };
+$('#shareClose').onclick = () => $('#share').classList.remove('on');
+$('#shareBtn').onclick = openShare;
+$('#playBtn').onclick = () => playing ? stopPlay(false) : playYear();
+if ($('#credBtn')) $('#credBtn').onclick = () => { $('#credList').innerHTML = A.heroes.map(h => `<li>${h.place}: ${h.credit} · ${h.license} · <a href="${h.source}" target="_blank" rel="noopener">source</a></li>`).join(''); $('#credits').classList.add('on'); };
+$('#privBtn').onclick = () => { document.body.classList.toggle('private'); syncPriv(); };
+function syncPriv(){ const on = document.body.classList.contains('private'); $('#privBtn').classList.toggle('on', on); $('#privBtn').textContent = on ? '◐ Photos hidden' : '◐ Hide photos'; }
+syncPriv();
+$('#credClose').onclick = () => $('#credits').classList.remove('on');
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => { tab = b.dataset.tab; if (mode !== 'overview') overview(); else (tab === 'records' ? panelRecords : tab === 'states' ? panelStates : panelTrips)(); });
+document.querySelectorAll('.stat').forEach(s => s.onclick = () => { const g = s.dataset.go; if (g === 'highest'){ panelRecords(); showRecord('highest'); } else { tab = g; overview(); } });
+addEventListener('keydown', e => { if (e.key === 'Escape'){ $('#lb').classList.remove('on'); $('#share').classList.remove('on'); $('#credits').classList.remove('on'); if (playing) stopPlay(false); else if (mode !== 'overview') overview(); }
+  if (e.key === 'ArrowRight' && mode === 'trip') openTrip(focusTrip + 1); if (e.key === 'ArrowLeft' && mode === 'trip') openTrip(focusTrip - 1); });
+addEventListener('resize', buildTimeline);
+
+privacyChip();
+map.on('load', () => { buildTimeline(); setTime(T0); intro(); });
+</script>
+</body>
+</html>
