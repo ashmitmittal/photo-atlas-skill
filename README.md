@@ -1,8 +1,18 @@
-# photo-atlas
+# Photo Atlas
 
-A Claude skill that turns a folder of your photos into an interactive 3D map of everywhere you went: a night globe where your photos glow like city lights, every trip found automatically, kilometres travelled, Indian states visited, your highest and farthest photo, a day-by-day log of each trip and a share card.
+Turn your photos into an interactive 3D map and replay your trips, month by month.
 
-It reads only the hidden location and date inside each photo, on your own computer. Your photos are never uploaded, and Claude never looks at them.
+## Quick start
+
+Open [Claude Code](https://claude.com/claude-code) on your laptop and paste this one line.
+
+```text
+Install the photo-atlas skill from https://github.com/ashmitmittal/photo-atlas-skill, ask me for my photos folder, then build and open my 3D travel map.
+```
+
+When Claude asks, drag your photos folder into the chat and press Enter. Use original photos with location data.
+
+[Need help getting your photos?](#use) · [Setup and requirements](#install)
 
 ![Overview: the year on a night globe](docs/overview.jpg)
 
@@ -28,6 +38,8 @@ It reads only the hidden location and date inside each photo, on your own comput
 ## Install
 
 You need [Claude Code](https://claude.com/claude-code), Python 3.9 or newer and an internet connection for the map background. On a Mac, reading HEIC photos and videos needs the Xcode Command Line Tools (`xcode-select --install`). On other systems, install [ExifTool](https://exiftool.org/). Google Chrome is optional; with it the skill can screenshot the finished page to check it.
+
+For manual installation, run these commands in your terminal.
 
 ```bash
 git clone https://github.com/ashmitmittal/photo-atlas-skill.git
